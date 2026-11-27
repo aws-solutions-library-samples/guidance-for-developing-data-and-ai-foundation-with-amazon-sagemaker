@@ -227,6 +227,11 @@ resource "aws_lambda_function" "web_search" {
 # dependency version. The layer is rebuilt and republished only when that file
 # changes, so applies stay idempotent and layer versions do not accumulate.
 #
+# The build step writes lambda-layers/ddgs.zip itself, and the layer reads it
+# only when a new version is published. Plans never read the build output, so
+# a clone that never ran the build (another machine, CI, or after git clean)
+# can still plan, apply and destroy.
+#
 # ddgs-requirements.txt sits outside the ddgs/ directory on purpose, since
 # that directory is what gets archived into the layer.
 # ---------------------------------------------------------------------------
@@ -238,25 +243,25 @@ resource "null_resource" "ddgs_layer_build" {
 
   provisioner "local-exec" {
     command = <<-EOT
-      rm -rf ${path.module}/lambda-layers/ddgs/python
+      rm -rf ${path.module}/lambda-layers/ddgs ${path.module}/lambda-layers/ddgs.zip
       mkdir -p ${path.module}/lambda-layers/ddgs/python
       pip3 install -r ${path.module}/lambda-layers/ddgs-requirements.txt \
         -t ${path.module}/lambda-layers/ddgs/python -q \
         --platform manylinux2014_x86_64 --python-version 3.13 --only-binary=:all:
+      cd ${path.module}/lambda-layers/ddgs && python3 -m zipfile -c ../ddgs.zip python
     EOT
   }
 }
 
-data "archive_file" "ddgs_layer" {
-  type        = "zip"
-  source_dir  = "${path.module}/lambda-layers/ddgs"
-  output_path = "${path.module}/lambda-layers/ddgs.zip"
-  depends_on  = [null_resource.ddgs_layer_build]
-}
-
 resource "aws_lambda_layer_version" "ddgs" {
   layer_name          = "${var.APP}-${var.ENV}-ddgs"
-  filename            = data.archive_file.ddgs_layer.output_path
-  source_code_hash    = data.archive_file.ddgs_layer.output_base64sha256
+  filename            = "${path.module}/lambda-layers/ddgs.zip"
   compatible_runtimes = ["python3.13"]
+
+  # A new version is published whenever the build reruns, in place of a hash
+  # of the zip, which would have to be read at plan time.
+  lifecycle {
+    replace_triggered_by = [null_resource.ddgs_layer_build]
+  }
+  depends_on = [null_resource.ddgs_layer_build]
 }

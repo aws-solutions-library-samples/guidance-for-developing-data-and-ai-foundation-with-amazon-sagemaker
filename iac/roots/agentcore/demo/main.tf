@@ -57,6 +57,10 @@ resource "aws_cognito_user_pool_client" "demo" {
 # Compute — Lambda function + layer
 # ---------------------------------------------------------------------------
 
+# The build step writes lambda-layers/chat.zip itself, and the layer reads it
+# only when a new version is published. Plans never read the build output, so
+# a clone that never ran the build (another machine, CI, or after git clean)
+# can still plan, apply and destroy.
 resource "null_resource" "chat_layer_build" {
   triggers = {
     requirements = filemd5("${path.module}/lambda-functions/requirements.txt")
@@ -64,27 +68,27 @@ resource "null_resource" "chat_layer_build" {
 
   provisioner "local-exec" {
     command = <<-EOT
-      rm -rf ${path.module}/lambda-layers/chat/python
+      rm -rf ${path.module}/lambda-layers/chat ${path.module}/lambda-layers/chat.zip
       mkdir -p ${path.module}/lambda-layers/chat/python
       pip3 install -r ${path.module}/lambda-functions/requirements.txt \
         -t ${path.module}/lambda-layers/chat/python -q \
         --platform manylinux2014_x86_64 --python-version 3.13 --only-binary=:all:
+      cd ${path.module}/lambda-layers/chat && python3 -m zipfile -c ../chat.zip python
     EOT
   }
 }
 
-data "archive_file" "chat_layer" {
-  type        = "zip"
-  source_dir  = "${path.module}/lambda-layers/chat"
-  output_path = "${path.module}/lambda-layers/chat.zip"
-  depends_on  = [null_resource.chat_layer_build]
-}
-
 resource "aws_lambda_layer_version" "chat" {
   layer_name          = "${local.prefix}-agentcore-demo-chat"
-  filename            = data.archive_file.chat_layer.output_path
-  source_code_hash    = data.archive_file.chat_layer.output_base64sha256
+  filename            = "${path.module}/lambda-layers/chat.zip"
   compatible_runtimes = ["python3.13"]
+
+  # A new version is published whenever the build reruns, in place of a hash
+  # of the zip, which would have to be read at plan time.
+  lifecycle {
+    replace_triggered_by = [null_resource.chat_layer_build]
+  }
+  depends_on = [null_resource.chat_layer_build]
 }
 
 data "archive_file" "chat" {

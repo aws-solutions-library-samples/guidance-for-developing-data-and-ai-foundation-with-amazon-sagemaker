@@ -1204,7 +1204,7 @@ This module deploys an Agentic AI financial analyst powered by Amazon Bedrock Ag
 - Module 7 (Athena) must be deployed. The agent's queries run in the `{app}-{env}-workgroup` workgroup and write results to the `{account}-{app}-{env}-athena-output` bucket
 - The deployer role must be listed as a Lake Formation data lake admin
 - The account must be able to invoke Amazon Nova 2 Lite and Claude Haiku 4.5 in Amazon Bedrock. Anthropic models require a one-time use case form per account
-- `pip3` installed locally (for Lambda layer builds)
+- Python 3 with `pip3` installed locally (for Lambda layer builds)
 
 #### To deploy the module:
 

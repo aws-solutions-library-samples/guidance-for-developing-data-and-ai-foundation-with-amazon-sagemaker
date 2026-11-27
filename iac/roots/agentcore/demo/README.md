@@ -86,7 +86,7 @@ The MCP client is cached as a module-level global for warm invocations, and the 
 
 ### Lambda Layer
 
-Built at deploy time from `lambda-functions/requirements.txt`. Uses `--platform manylinux2014_x86_64` to ensure native dependencies compile for Lambda's Amazon Linux runtime.
+Built at deploy time from `lambda-functions/requirements.txt`. Uses `--platform manylinux2014_x86_64` to ensure native dependencies compile for Lambda's Amazon Linux runtime. The build step also writes `lambda-layers/chat.zip`, which Terraform reads only when it publishes a new layer version, so a clone that never ran the build can still deploy and destroy. See note 8 in the [module README](../README.md#things-to-know).
 
 ## Example Queries
 

@@ -273,7 +273,7 @@ Deploy these before the backend. The first three are looked up at plan time, so
 | Athena | `make deploy-buckets` and `make deploy-athena` | `execute-query` runs in the `{APP}-{ENV}-workgroup` workgroup and writes results to `{account}-{APP}-{ENV}-athena-output`. These are referenced by name, so a missing workgroup fails queries at runtime rather than at plan time |
 | Lake Formation admin | Add the deploying role to the Lake Formation data lake admins | The backend grants Lake Formation permissions on the data lake tables |
 | Bedrock model access | Confirm the account can invoke Nova 2 Lite and Claude Haiku 4.5. Anthropic models require a one-time use case form per account | The demo Lambda invokes these models through their `us.` inference profiles |
-| `pip3` | Installed locally | Builds the Lambda layers, see decision 3 |
+| Python 3 with `pip3` | Installed locally | Builds and zips the Lambda layers, see decision 3 |
 
 The data lakes depend on their own prerequisites (Foundation, Glue Iceberg jar, Lake Formation,
 Athena); see the [deployment guide](../../../docs/main/solutions-deployment.md). The make targets
@@ -387,3 +387,17 @@ in note 5.
    requirements change, so applies stay idempotent and layer versions do not accumulate.
    `.gitignore` excludes built layer payloads but keeps `*-requirements.txt` files tracked,
    since the builds hash them.
+
+   The build step installs the packages and writes the layer zip itself, and Terraform reads
+   the zip only when it publishes a new layer version. Plans never read the build output, so
+   you can deploy, update or destroy from a clone that never ran the build, such as another
+   machine, a CI job, or after `git clean`.
+
+   If a layer is missing in AWS (for example, deleted outside Terraform) and the zip is not
+   present locally, the next apply fails because it has no zip to publish. Rerun the build
+   for that layer, from the repo root:
+
+   ```bash
+   (cd iac/roots/agentcore/backend && terraform apply -replace=null_resource.ddgs_layer_build)
+   (cd iac/roots/agentcore/demo && terraform apply -replace=null_resource.chat_layer_build)
+   ```
