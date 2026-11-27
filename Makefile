@@ -1422,7 +1422,31 @@ destroy-spark-code-interpreter:
 ##### reads SSM parameters published by the backend, and the demo reads SSM
 ##### parameters published by the gateway. Teardown runs in reverse.
 
-deploy-agentcore-backend:
+# Builds the AgentCore Lambda layer zips that Terraform publishes. A layer is
+# rebuilt only when its zip is missing or its pinned requirements file changed
+# (tracked with a stamp file next to the zip). The deploy targets run this
+# first. Destroy does not need it, since Terraform reads a zip only when it
+# publishes a new layer version.
+build-agentcore-layers:
+	@build_layer() { \
+		req="$$1"; dir="$$2"; zip="$$dir.zip"; stamp="$$dir.requirements.md5"; \
+		sum=$$(python3 -c 'import hashlib, sys; print(hashlib.md5(open(sys.argv[1], "rb").read()).hexdigest())' "$$req"); \
+		if [ -f "$$zip" ] && [ "$$(cat "$$stamp" 2>/dev/null)" = "$$sum" ]; then \
+			echo "Lambda layer $$zip is up to date"; \
+			return 0; \
+		fi; \
+		echo "Building Lambda layer $$zip"; \
+		rm -rf "$$dir" "$$zip" "$$stamp"; \
+		mkdir -p "$$dir/python"; \
+		pip3 install -q -r "$$req" -t "$$dir/python" \
+			--platform manylinux2014_x86_64 --python-version 3.13 --only-binary=:all:; \
+		(cd "$$dir" && python3 -m zipfile -c "../$$(basename "$$zip")" python); \
+		echo "$$sum" > "$$stamp"; \
+	}; \
+	build_layer iac/roots/agentcore/backend/lambda-layers/ddgs-requirements.txt iac/roots/agentcore/backend/lambda-layers/ddgs; \
+	build_layer iac/roots/agentcore/demo/lambda-functions/requirements.txt iac/roots/agentcore/demo/lambda-layers/chat
+
+deploy-agentcore-backend: build-agentcore-layers
 	@echo "Deploying AgentCore Backend"
 	(cd iac/roots/agentcore/backend; \
 		terraform init; \
@@ -1452,7 +1476,7 @@ destroy-agentcore-gateway:
 		terraform destroy -auto-approve;)
 	@echo "Finished Destroying AgentCore Gateway"
 
-deploy-agentcore-demo:
+deploy-agentcore-demo: build-agentcore-layers
 	@echo "Deploying AgentCore Demo"
 	(cd iac/roots/agentcore/demo; \
 		terraform init; \

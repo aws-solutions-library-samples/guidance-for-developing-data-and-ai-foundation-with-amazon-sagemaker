@@ -1209,6 +1209,10 @@ This module deploys an Agentic AI financial analyst powered by Amazon Bedrock Ag
 #### To deploy the module:
 
 ```bash
+# 0. Lambda layer zips, which Terraform publishes but does not build (from the repo root).
+#    make deploy-agentcore runs this automatically.
+make build-agentcore-layers
+
 # 1. Backend (creates Lambdas, Cognito, SSM params)
 cd iac/roots/agentcore/backend
 terraform init

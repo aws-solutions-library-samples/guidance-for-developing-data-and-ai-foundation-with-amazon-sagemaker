@@ -86,7 +86,7 @@ The MCP client is cached as a module-level global for warm invocations, and the 
 
 ### Lambda Layer
 
-Built at deploy time from `lambda-functions/requirements.txt`. Uses `--platform manylinux2014_x86_64` to ensure native dependencies compile for Lambda's Amazon Linux runtime. The build step also writes `lambda-layers/chat.zip`, which Terraform reads only when it publishes a new layer version, so a clone that never ran the build can still deploy and destroy. See note 8 in the [module README](../README.md#things-to-know).
+Built by `make build-agentcore-layers` (run by `make deploy-agentcore-demo`) from `lambda-functions/requirements.txt`, into `lambda-layers/chat.zip`. Uses `--platform manylinux2014_x86_64` to ensure native dependencies compile for Lambda's Amazon Linux runtime. Terraform only publishes the zip, and reads it only when it publishes a new layer version, so a clone that never built the layer can still deploy with no changes and destroy. See note 8 in the [module README](../README.md#things-to-know).
 
 ## Example Queries
 
@@ -100,6 +100,10 @@ Built at deploy time from `lambda-functions/requirements.txt`. Uses `--platform 
 
 ```bash
 # Prerequisites: backend and gateway must be deployed first
+make deploy-agentcore-demo
+
+# Or with Terraform directly, after building the layer zip (from the repo root)
+make build-agentcore-layers
 cd iac/roots/agentcore/demo
 terraform init
 terraform apply

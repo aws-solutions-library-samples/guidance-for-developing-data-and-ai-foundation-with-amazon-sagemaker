@@ -134,7 +134,7 @@ the Lambdas that need them and ensure a NAT Gateway or VPC endpoints exist.
 
 ### 3. Lambda layer builds target Linux x86_64
 
-Both Lambda layers (`ddgs` and `chat`) are built with
+Both Lambda layers (`ddgs` and `chat`) are built by `make build-agentcore-layers` with
 `--platform manylinux2014_x86_64 --python-version 3.13 --only-binary=:all:` to ensure native
 binaries (e.g., `lxml` in ddgs) are compiled for Amazon Linux.
 
@@ -294,9 +294,13 @@ make get-agentcore-demo-password
 make destroy-agentcore
 ```
 
-Each root can also be applied on its own, in order:
+Each root can also be applied on its own, in order. Build the Lambda layer zips first, since
+Terraform publishes them but does not build them (see note 8):
 
 ```bash
+# 0. Lambda layer zips (from the repo root)
+make build-agentcore-layers
+
 # 1. Backend (creates Lambdas, Cognito, SSM params)
 cd iac/roots/agentcore/backend
 terraform init
@@ -388,16 +392,17 @@ in note 5.
    `.gitignore` excludes built layer payloads but keeps `*-requirements.txt` files tracked,
    since the builds hash them.
 
-   The build step installs the packages and writes the layer zip itself, and Terraform reads
-   the zip only when it publishes a new layer version. Plans never read the build output, so
-   you can deploy, update or destroy from a clone that never ran the build, such as another
-   machine, a CI job, or after `git clean`.
+   The layers are built by `make build-agentcore-layers`, which the deploy targets run first.
+   It installs the pinned packages and writes `lambda-layers/ddgs.zip` (backend) and
+   `lambda-layers/chat.zip` (demo), and it skips a layer whose zip already matches its
+   requirements file. Terraform runs no build steps: it publishes the zip, and republishes it
+   when the requirements file's hash changes (a `terraform_data` resource holds the hash).
 
-   If a layer is missing in AWS (for example, deleted outside Terraform) and the zip is not
-   present locally, the next apply fails because it has no zip to publish. Rerun the build
-   for that layer, from the repo root:
+   Terraform reads a zip only when it publishes a new layer version. So you can deploy with no
+   changes, or destroy, from a clone that never built the layers, such as another machine, a
+   CI job, or after `git clean`. `make deploy-agentcore` from such a clone rebuilds the zips
+   first, which takes about a minute, even when nothing needs publishing.
 
-   ```bash
-   (cd iac/roots/agentcore/backend && terraform apply -replace=null_resource.ddgs_layer_build)
-   (cd iac/roots/agentcore/demo && terraform apply -replace=null_resource.chat_layer_build)
-   ```
+   If you run `terraform apply` directly and a layer needs publishing, for example after a
+   requirements change or if the layer was deleted outside Terraform, run
+   `make build-agentcore-layers` first, or the apply fails because the zip does not exist.
