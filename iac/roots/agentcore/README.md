@@ -392,7 +392,8 @@ in note 5.
    `.gitignore` excludes built layer payloads but keeps `*-requirements.txt` files tracked,
    since the builds hash them.
 
-   The layers are built by `make build-agentcore-layers`, which the deploy targets run first.
+   The layers are built by `make build-agentcore-layers`, which the deploy targets run first and
+   which calls `build-script/build-lambda-layer.sh` for each layer.
    It installs the pinned packages and writes `lambda-layers/ddgs.zip` (backend) and
    `lambda-layers/chat.zip` (demo), and it skips a layer whose zip already matches its
    requirements file. Terraform runs no build steps: it publishes the zip, and republishes it
