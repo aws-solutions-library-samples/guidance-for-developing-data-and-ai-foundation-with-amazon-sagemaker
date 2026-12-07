@@ -51,7 +51,7 @@ data "aws_ssm_parameter" "agent_core_role_arn" {
 // ---------------------------------------------------------------------------
 
 locals {
-  tools = {
+  all_tools = {
     databases = {
       ssm_key     = "lambda-get-databases-arn"
       name        = "get-databases"
@@ -84,6 +84,13 @@ locals {
         { name = "max_results", type = "string", required = false }
       ]
     }
+  }
+
+  # web-search is exposed only when ENABLE_WEB_SEARCH is true. The tool sends text
+  # to an external search engine.
+  tools = {
+    for key, tool in local.all_tools : key => tool
+    if key != "web_search" || var.ENABLE_WEB_SEARCH
   }
 }
 

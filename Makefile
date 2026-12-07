@@ -1422,6 +1422,10 @@ destroy-spark-code-interpreter:
 ##### reads SSM parameters published by the backend, and the demo reads SSM
 ##### parameters published by the gateway. Teardown runs in reverse.
 
+# Exposes the web-search tool to the agent. Off by default; pass
+# ENABLE_WEB_SEARCH=true on every make deploy-agentcore to keep it on.
+ENABLE_WEB_SEARCH ?= false
+
 # Builds the AgentCore Lambda layer zips that Terraform publishes. Each layer is
 # rebuilt only when its zip is missing or its pinned requirements changed; see
 # build-script/build-lambda-layer.sh. The deploy targets run this first. Destroy
@@ -1451,7 +1455,7 @@ deploy-agentcore-gateway:
 	@echo "Deploying AgentCore Gateway"
 	(cd iac/roots/agentcore/gateway; \
 		terraform init; \
-		terraform apply -auto-approve;)
+		terraform apply -auto-approve -var=ENABLE_WEB_SEARCH=$(ENABLE_WEB_SEARCH);)
 	@echo "Finished Deploying AgentCore Gateway"
 
 destroy-agentcore-gateway:

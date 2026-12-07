@@ -187,6 +187,7 @@ rollbacks.
 - IAM roles: `agent-core-role` (gateway assumes) + `agentcore-lambda-role` (shared Lambda execution)
 - Cognito: user pool (self-registration disabled, password history), domain, resource server (`read` scope), app client (`client_credentials`), preconfigured demo user with a generated temporary password
 - 4 Lambda functions: `get-databases`, `get-database-tables`, `execute-query`, `web-search`
+- CloudWatch log groups for the 4 Lambda functions (`/aws/lambda/{APP}-{ENV}-*`, 14-day retention, encrypted with `{APP}-{ENV}-cloudwatch-secret-key`)
 - AgentCore Memory: `{APP}_{ENV}_agentcore_memory` (3 strategies: summary, user preference, semantic)
 - CloudWatch log delivery for AgentCore Memory APPLICATION_LOGS:
   - Log group: `/aws/vendedlogs/bedrock-agentcore/memory/<memory-id>` (30-day retention)
@@ -247,7 +248,7 @@ The temporary password is only valid until the first sign-in; Cognito then promp
 ## Gateway, Resources Created
 
 - Bedrock AgentCore MCP gateway with CUSTOM_JWT auth via Cognito
-- 4 gateway targets: `get-databases`, `get-database-tables`, `execute-query`, `web-search`
+- Gateway targets: `get-databases`, `get-database-tables`, `execute-query`, and `web-search` when web search is enabled (see note 10)
 - SSM parameter: `/{APP}/{ENV}/agentcore/gateway-url`
 
 ## Demo, Resources Created
@@ -256,6 +257,7 @@ The temporary password is only valid until the first sign-in; Cognito then promp
 - Cognito app client (`authorization_code` flow, callback URLs set to API Gateway)
 - JWT authorizer on `POST /chat` route
 - Lambda function with Strands agent + MCP client (split into `chat.py` + `memory.py`)
+- CloudWatch log group for the chat Lambda (`/aws/lambda/{APP}-{ENV}-agentcore-demo-chat`, 14-day retention, encrypted with `{APP}-{ENV}-cloudwatch-secret-key`)
 - Lambda layer (`strands-agents[mcp]`, `bedrock-agentcore[strands-agents]`, `requests`)
 - API Gateway HTTP API with two routes (`GET /` unauthenticated, `POST /chat` JWT-protected)
 - AgentCore Memory access for conversation persistence and context retrieval
@@ -269,7 +271,7 @@ Deploy these before the backend. The first three are looked up at plan time, so
 |---|---|---|
 | Equity Price S3-Glue-S3 data lake | `make deploy-price-glue-all` | `lakeformation.tf` looks up the `equity_price_s3_glue_s3_iceberg` table |
 | Equity Trade S3-Glue-S3 data lake | `make deploy-trade-glue-all` | `lakeformation.tf` looks up the `equity_trade_s3_glue_s3_iceberg` table |
-| KMS keys | `make deploy-kms-keys` | The SSM parameters are encrypted with `{APP}-{ENV}-systems-manager-secret-key` |
+| KMS keys | `make deploy-kms-keys` | The SSM parameters are encrypted with `{APP}-{ENV}-systems-manager-secret-key`, and the Lambda log groups with `{APP}-{ENV}-cloudwatch-secret-key` |
 | Athena | `make deploy-buckets` and `make deploy-athena` | `execute-query` runs in the `{APP}-{ENV}-workgroup` workgroup and writes results to `{account}-{APP}-{ENV}-athena-output`. These are referenced by name, so a missing workgroup fails queries at runtime rather than at plan time |
 | Lake Formation admin | Add the deploying role to the Lake Formation data lake admins | The backend grants Lake Formation permissions on the data lake tables |
 | Bedrock model access | Confirm the account can invoke Nova 2 Lite and Claude Haiku 4.5. Anthropic models require a one-time use case form per account | The demo Lambda invokes these models through their `us.` inference profiles |
@@ -285,6 +287,9 @@ tables to exist, but the agent has nothing to query until the jobs have run.
 ```bash
 # Deploys backend, gateway, then demo
 make deploy-agentcore
+
+# The same, with the web-search tool exposed to the agent (see note 10)
+make deploy-agentcore ENABLE_WEB_SEARCH=true
 
 # Demo URL, and the temporary password for the demo user daivi-agent@example.com
 make get-agentcore-demo-url
@@ -407,3 +412,25 @@ in note 5.
    If you run `terraform apply` directly and a layer needs publishing, for example after a
    requirements change or if the layer was deleted outside Terraform, run
    `make build-agentcore-layers` first, or the apply fails because the zip does not exist.
+
+9. **The Lambda log groups are managed by Terraform** with 14-day retention, so they expire
+   and `make destroy-agentcore` deletes them. Without them, Lambda would create its log groups
+   on first invocation with no retention, which never expire and are left behind after a
+   destroy.
+
+   If a log group with one of these names already exists in the account, for example one that
+   Lambda created, `import` blocks in `backend/lambda.tf` and `demo/main.tf` adopt it on the
+   next `make deploy-agentcore`, keeping its logs and applying the retention.
+
+10. **Web search is off by default.** The `web-search` tool sends text to an external search
+    engine (DuckDuckGo) and returns content from arbitrary websites, which the model reads as
+    input, so the gateway exposes the tool only when `ENABLE_WEB_SEARCH` is true:
+
+    ```bash
+    make deploy-agentcore ENABLE_WEB_SEARCH=true
+    ```
+
+    Pass the setting on every `make deploy-agentcore`; a deploy without it removes the
+    `web-search` gateway target. The backend always deploys the `web-search` Lambda, which only
+    the gateway can invoke. The agent discovers its tools from the gateway, and the system prompt
+    tells it to say information is not available when no tool can answer.

@@ -65,8 +65,11 @@ Data guidance:
 - Your databases contain historical equity trade and stock price data. Questions about
   trades, prices, symbols, accounts or volumes refer to this data unless the user
   explicitly asks for live or current market prices.
-- For any such question, check the databases first. Use web search only for information
-  the databases cannot contain, such as news, or when the user asks for it.
+- For any such question, check the databases first. If a web search tool is available,
+  use it only for information the databases cannot contain, such as news, or when the
+  user asks for it.
+- If none of your tools can answer a question, say that the information is not available.
+  Do not answer from memory as if it were current.
 - If the user asks for "latest" or "recent" values, use the most recent records in the
   data and say they are as of that record's timestamp.
 - If the user does not name specific symbols or accounts, choose a small sample yourself
@@ -85,13 +88,7 @@ Query guidance:
   results instead of repeating every field of every row.
 - If a query fails with a storage or permission error (for example HIVE_FILESYSTEM_ERROR
   or AccessDenied), do not retry the same query. Report the error and suggest another
-  table instead. Each retry adds several seconds and requests time out after 30 seconds.
-
-You have access to the following tools:
-1. databases___get-databases() - Returns the list of databases
-2. tables___get-database-tables() - Returns the schema for the tables in the database specified
-3. query___execute-query() - Executes the query against the database specified
-4. web-search___web-search() - Searches the web for current information using keywords"""
+  table instead. Each retry adds several seconds and requests time out after 30 seconds."""
 
 ssm = boto3.client("ssm", region_name=REGION)
 cognito = boto3.client("cognito-idp", region_name=REGION)

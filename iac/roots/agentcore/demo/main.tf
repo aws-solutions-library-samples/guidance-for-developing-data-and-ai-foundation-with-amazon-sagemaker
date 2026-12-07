@@ -153,9 +153,46 @@ resource "aws_iam_role_policy" "chat_lambda" {
   })
 }
 
+# Log group for the chat Lambda. Lambda would otherwise create it on first
+# invocation with no retention, so it would never expire and would be left
+# behind by terraform destroy. The function depends on it so Terraform creates
+# the group first and deletes it after the function.
+locals {
+  chat_log_group = "/aws/lambda/${local.prefix}-agentcore-demo-chat"
+}
+
+# If a group with this name already exists, for example one that Lambda
+# created on an earlier invocation, import it so the apply adopts it (keeping
+# its logs) and applies the retention, instead of failing with
+# ResourceAlreadyExistsException. When none exists, nothing is imported. Once
+# it is in state, the import is a no-op.
+data "aws_cloudwatch_log_groups" "existing_chat" {
+  log_group_name_prefix = local.chat_log_group
+}
+
+import {
+  for_each = toset([for name in data.aws_cloudwatch_log_groups.existing_chat.log_group_names : name if name == local.chat_log_group])
+  to       = aws_cloudwatch_log_group.chat
+  id       = each.value
+}
+
+# Encrypts the chat log group. Its key policy lets CloudWatch Logs use it for
+# any log group in the account.
+data "aws_kms_key" "cloudwatch_key" {
+  key_id = "alias/${var.APP}-${var.ENV}-cloudwatch-secret-key"
+}
+
+resource "aws_cloudwatch_log_group" "chat" {
+  #checkov:skip=CKV_AWS_338: "14-day retention limits how long user prompts and generated SQL are kept"
+  name              = local.chat_log_group
+  retention_in_days = 14
+  kms_key_id        = data.aws_kms_key.cloudwatch_key.arn
+  tags              = local.tags
+}
+
 resource "aws_lambda_function" "chat" {
-  #checkov:skip=CKV_AWS_116: "DLQ not needed for demo"
-  #checkov:skip=CKV_AWS_173: "Env vars not sensitive"
+  #checkov:skip=CKV_AWS_116: "Invoked synchronously; a DLQ only applies to asynchronous invocations"
+  #checkov:skip=CKV_AWS_173: "Env vars hold only resource names and URLs; secrets are read from SSM at runtime"
   #checkov:skip=CKV_AWS_272: "Code signing not required"
 
   function_name    = "${local.prefix}-agentcore-demo-chat"
@@ -180,6 +217,8 @@ resource "aws_lambda_function" "chat" {
   }
 
   tags = local.tags
+
+  depends_on = [aws_cloudwatch_log_group.chat]
 }
 
 # ---------------------------------------------------------------------------

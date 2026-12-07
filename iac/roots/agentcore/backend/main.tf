@@ -16,6 +16,12 @@ data "aws_kms_key" "ssm_key" {
   key_id = "alias/${var.APP}-${var.ENV}-systems-manager-secret-key"
 }
 
+# Encrypts the Lambda log groups. Its key policy lets CloudWatch Logs use it
+# for any log group in the account.
+data "aws_kms_key" "cloudwatch_key" {
+  key_id = "alias/${var.APP}-${var.ENV}-cloudwatch-secret-key"
+}
+
 locals {
   athena_output_bucket = "${local.account_id}-${var.APP}-${var.ENV}-athena-output"
   athena_workgroup     = "${var.APP}-${var.ENV}-workgroup"

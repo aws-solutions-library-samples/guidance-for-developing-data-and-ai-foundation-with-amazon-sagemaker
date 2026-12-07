@@ -83,9 +83,54 @@ resource "aws_s3_object" "web_search" {
 # Lambda functions
 # ---------------------------------------------------------------------------
 
+# Log groups for the four tool Lambdas, encrypted with the foundation CloudWatch
+# key. Lambda would otherwise create them on first invocation with no retention,
+# so they would never expire and would be left behind by terraform destroy. Each
+# function depends on its log group so Terraform creates the group first and
+# deletes it after the function.
+locals {
+  lambda_log_groups = {
+    for fn in ["get-databases", "get-database-tables", "execute-query", "web-search"] :
+    fn => "/aws/lambda/${var.APP}-${var.ENV}-${fn}"
+  }
+}
+
+# If a group with one of these names already exists, for example one that
+# Lambda created on an earlier invocation, import it so the apply adopts it
+# (keeping its logs) and applies the retention, instead of failing with
+# ResourceAlreadyExistsException. When none exist, nothing is imported. Once a
+# group is in state, its import is a no-op.
+data "aws_cloudwatch_log_groups" "existing_lambda" {
+  log_group_name_prefix = "/aws/lambda/${var.APP}-${var.ENV}-"
+}
+
+import {
+  for_each = {
+    for fn, name in local.lambda_log_groups : fn => name
+    if contains(data.aws_cloudwatch_log_groups.existing_lambda.log_group_names, name)
+  }
+  to = aws_cloudwatch_log_group.lambda[each.key]
+  id = each.value
+}
+
+resource "aws_cloudwatch_log_group" "lambda" {
+  #checkov:skip=CKV_AWS_338: "14-day retention limits how long user prompts and generated SQL are kept"
+  for_each = local.lambda_log_groups
+
+  name              = each.value
+  retention_in_days = 14
+  kms_key_id        = data.aws_kms_key.cloudwatch_key.arn
+
+  tags = {
+    Application = var.APP
+    Environment = var.ENV
+    Usage       = "agentcore"
+  }
+}
+
 resource "aws_lambda_function" "get_databases" {
-  #checkov:skip=CKV_AWS_116: "DLQ not needed for agent tool"
-  #checkov:skip=CKV_AWS_173: "Env vars not sensitive"
+  #checkov:skip=CKV_AWS_116: "Invoked synchronously; a DLQ only applies to asynchronous invocations"
+  #checkov:skip=CKV_AWS_173: "Sets the module KMS key but has no environment variables; applies show no drift"
   #checkov:skip=CKV_AWS_272: "Code signing not required"
 
   function_name = "${var.APP}-${var.ENV}-get-databases"
@@ -113,11 +158,13 @@ resource "aws_lambda_function" "get_databases" {
     Environment = var.ENV
     Usage       = "agentcore"
   }
+
+  depends_on = [aws_cloudwatch_log_group.lambda["get-databases"]]
 }
 
 resource "aws_lambda_function" "get_database_tables" {
-  #checkov:skip=CKV_AWS_116: "DLQ not needed for agent tool"
-  #checkov:skip=CKV_AWS_173: "Env vars not sensitive"
+  #checkov:skip=CKV_AWS_116: "Invoked synchronously; a DLQ only applies to asynchronous invocations"
+  #checkov:skip=CKV_AWS_173: "Sets the module KMS key but has no environment variables; applies show no drift"
   #checkov:skip=CKV_AWS_272: "Code signing not required"
 
   function_name = "${var.APP}-${var.ENV}-get-database-tables"
@@ -145,11 +192,12 @@ resource "aws_lambda_function" "get_database_tables" {
     Environment = var.ENV
     Usage       = "agentcore"
   }
+
+  depends_on = [aws_cloudwatch_log_group.lambda["get-database-tables"]]
 }
 
 resource "aws_lambda_function" "execute_query" {
-  #checkov:skip=CKV_AWS_116: "DLQ not needed for agent tool"
-  #checkov:skip=CKV_AWS_173: "Env vars not sensitive"
+  #checkov:skip=CKV_AWS_116: "Invoked synchronously; a DLQ only applies to asynchronous invocations"
   #checkov:skip=CKV_AWS_272: "Code signing not required"
 
   function_name = "${var.APP}-${var.ENV}-execute-query"
@@ -184,11 +232,13 @@ resource "aws_lambda_function" "execute_query" {
     Environment = var.ENV
     Usage       = "agentcore"
   }
+
+  depends_on = [aws_cloudwatch_log_group.lambda["execute-query"]]
 }
 
 resource "aws_lambda_function" "web_search" {
-  #checkov:skip=CKV_AWS_116: "DLQ not needed for agent tool"
-  #checkov:skip=CKV_AWS_173: "Env vars not sensitive"
+  #checkov:skip=CKV_AWS_116: "Invoked synchronously; a DLQ only applies to asynchronous invocations"
+  #checkov:skip=CKV_AWS_173: "Sets the module KMS key but has no environment variables; applies show no drift"
   #checkov:skip=CKV_AWS_272: "Code signing not required"
 
   function_name = "${var.APP}-${var.ENV}-web-search"
@@ -218,6 +268,8 @@ resource "aws_lambda_function" "web_search" {
     Environment = var.ENV
     Usage       = "agentcore"
   }
+
+  depends_on = [aws_cloudwatch_log_group.lambda["web-search"]]
 }
 
 # ---------------------------------------------------------------------------

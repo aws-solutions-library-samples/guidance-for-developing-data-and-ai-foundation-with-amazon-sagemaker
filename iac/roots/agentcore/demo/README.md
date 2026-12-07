@@ -57,7 +57,7 @@ A chat application that lets users query financial data lakes and search the web
 │  ├── get-databases      → {APP}-{ENV}-get-databases Lambda       │
 │  ├── get-database-tables → {APP}-{ENV}-get-database-tables       │
 │  ├── execute-query      → {APP}-{ENV}-execute-query              │
-│  └── web-search         → {APP}-{ENV}-web-search                 │
+│  └── web-search         → {APP}-{ENV}-web-search (if enabled)    │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -93,8 +93,8 @@ Built by `make build-agentcore-layers` (run by `make deploy-agentcore-demo`) fro
 - "How many databases do I have?" → calls `get-databases`
 - "Show me the tables in the equity trade database" → calls `get-database-tables`
 - "Which stocks were traded the most?" → calls `execute-query` with generated SQL
-- "Who is the current president?" → calls `web-search`
-- "What tables do I have and what's the latest news on AWS?" → chains multiple tools
+- "Who is the current president?" → calls `web-search` when web search is enabled
+- "What tables do I have and what's the latest news on AWS?" → chains multiple tools when web search is enabled
 
 ## Deploy
 

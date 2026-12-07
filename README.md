@@ -89,7 +89,7 @@ User: "Which stocks were traded the most?"
 The module is split into three independent Terraform roots:
 
 - **Backend** Cognito auth, IAM roles, 4 Lambda functions (get-databases, get-database-tables, execute-query, web-search), AgentCore Memory, read-only Lake Formation grants on the equity trade and equity price data lake tables, SSM parameter interface
-- **Gateway** Amazon Bedrock AgentCore MCP gateway with CUSTOM_JWT auth, 4 tool targets wired to the Lambda functions
+- **Gateway** Amazon Bedrock AgentCore MCP gateway with CUSTOM_JWT auth, 3 tool targets wired to the Lambda functions, plus web search when enabled
 - **Demo** Chat UI with API Gateway and Lambda running a Strands agent on Amazon Nova 2 Lite (default) or Claude Haiku 4.5
 
 The gateway exposes tools over the Model Context Protocol (MCP), so any MCP-compatible client or framework can connect.

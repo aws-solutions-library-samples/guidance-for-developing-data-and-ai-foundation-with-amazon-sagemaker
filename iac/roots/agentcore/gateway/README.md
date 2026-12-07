@@ -32,7 +32,7 @@ The backend publishes these SSM parameters that the gateway depends on:
 | `get-databases` | Returns the list of Glue databases |
 | `get-database-tables` | Returns table schemas for a given database |
 | `execute-query` | Executes a SQL query and returns results |
-| `web-search` | Searches the web for current information |
+| `web-search` | Searches the web for current information. Exposed only with `ENABLE_WEB_SEARCH=true` |
 
 ## Adding a New Tool
 
@@ -57,7 +57,7 @@ All tools are defined in `local.tools` in `main.tf`. To add a new tool:
 | Resource | File | Purpose |
 |---|---|---|
 | AgentCore MCP Gateway | `gateway.tf` | MCP endpoint with Cognito JWT auth |
-| Gateway Targets (×4) | `targets.tf` | Generated from `local.tools` via `for_each` — one per tool |
+| Gateway Targets (×3, or ×4 with web search) | `targets.tf` | Generated from `local.tools` via `for_each` — one per tool |
 | SSM Parameter | `outputs.tf` | Publishes `gateway-url` for downstream consumers |
 
 ## File Overview
@@ -74,6 +74,8 @@ All tools are defined in `local.tools` in `main.tf`. To add a new tool:
 | `terraform.tfvars` | Variable assignments (populated by `init.sh`) |
 
 ## Deploy / Destroy
+
+`web-search` is off by default; see note 10 in the [module README](../README.md#things-to-know).
 
 ```bash
 # Deploys backend, gateway, then demo

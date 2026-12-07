@@ -20,3 +20,9 @@ variable "AWS_SECONDARY_REGION" {
   description = "Secondary AWS region"
   type        = string
 }
+
+variable "ENABLE_WEB_SEARCH" {
+  description = "Expose the web-search tool to the agent."
+  type        = bool
+  default     = false
+}
